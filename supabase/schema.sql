@@ -26,7 +26,7 @@ create policy "admin ve su registro" on public.administradores
 -- 2. Clientes: datos que se repiten en los formatos de SUCAMEC.
 create table if not exists public.clientes (
   id uuid primary key default gen_random_uuid(),
-  tipo_documento text not null default 'DNI' check (tipo_documento in ('DNI', 'CE')),
+  tipo_documento text not null default 'DNI' check (tipo_documento in ('DNI', 'CE', 'RUC')),
   numero_documento text not null unique,
   primer_apellido text,
   segundo_apellido text,
@@ -43,6 +43,7 @@ create table if not exists public.clientes (
   celular text,
   correo text,
   fecha_vencimiento date, -- vencimiento de la licencia de arma
+  clave_sel text, -- clave del portal SEL de SUCAMEC (solo administradores, por RLS)
   notas text,
   -- Datos adicionales que usen otros formatos (licencias, armas, etc.) sin cambiar el esquema.
   extra jsonb not null default '{}'::jsonb,
@@ -54,6 +55,10 @@ create table if not exists public.clientes (
 alter table public.clientes add column if not exists fecha_vencimiento date;
 alter table public.clientes add column if not exists notas text;
 alter table public.clientes alter column primer_apellido drop not null;
+alter table public.clientes add column if not exists clave_sel text;
+alter table public.clientes drop constraint if exists clientes_tipo_documento_check;
+alter table public.clientes add constraint clientes_tipo_documento_check
+  check (tipo_documento in ('DNI', 'CE', 'RUC'));
 
 create index if not exists clientes_busqueda_idx on public.clientes
   using gin (to_tsvector('simple',

@@ -51,12 +51,14 @@ export default function Clientes({ onGenerar }: { onGenerar: (c: Cliente) => voi
                 <select value={d.tipo_documento} onChange={(e) => cambiar('tipo_documento', e.target.value)}>
                   <option value="DNI">DNI</option>
                   <option value="CE">Carné de extranjería</option>
+                  <option value="RUC">RUC</option>
                 </select>
               ) : campo.tipo === 'largo' ? (
                 <textarea rows={2} value={(d[campo.id] as string | null) ?? ''} onChange={(e) => cambiar(campo.id, e.target.value)} />
               ) : (
                 <input
                   type={campo.tipo === 'fecha' ? 'date' : campo.tipo === 'correo' ? 'email' : 'text'}
+                  autoComplete={campo.tipo === 'clave' ? 'off' : undefined}
                   value={(d[campo.id] as string | null) ?? ''}
                   required={campo.requerido}
                   onChange={(e) => cambiar(campo.id, e.target.value)}

@@ -88,8 +88,7 @@ export default function Importar() {
       <h2>Importar clientes desde Excel</h2>
       <p className="tenue">
         Sube el Excel con los datos de clientes. Las columnas se reconocen por su encabezado y puedes corregirlas antes de
-        importar. Si un N° de documento ya existe, se actualizan sus datos. Las contraseñas (p. ej. «CLAVE SEL») no se
-        importan.
+        importar. Si un N° de documento ya existe, se actualizan sus datos.
       </p>
       <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && abrir(e.target.files[0])} />
       {ocupado && <p className="tenue">{ocupado}</p>}

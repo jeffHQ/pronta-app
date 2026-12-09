@@ -1,6 +1,6 @@
 export interface Cliente {
   id: string
-  tipo_documento: 'DNI' | 'CE'
+  tipo_documento: 'DNI' | 'CE' | 'RUC'
   numero_documento: string
   primer_apellido: string | null
   segundo_apellido: string | null
@@ -17,6 +17,8 @@ export interface Cliente {
   celular: string | null
   correo: string | null
   fecha_vencimiento: string | null // vencimiento de la licencia
+  /** Clave del portal SEL de SUCAMEC. Solo la ven administradores (RLS). */
+  clave_sel: string | null
   notas: string | null
   extra: Record<string, unknown>
   creado_en?: string
@@ -26,7 +28,7 @@ export interface Cliente {
 export type ClienteNuevo = Omit<Cliente, 'id' | 'creado_en' | 'actualizado_en'>
 
 /** Campos editables del cliente, en el orden en que se muestran en el formulario. */
-export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiqueta: string; tipo?: 'fecha' | 'correo' | 'largo'; requerido?: boolean }[] = [
+export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiqueta: string; tipo?: 'fecha' | 'correo' | 'largo' | 'clave'; requerido?: boolean }[] = [
   { id: 'tipo_documento', etiqueta: 'Tipo de documento', requerido: true },
   { id: 'numero_documento', etiqueta: 'N° de documento', requerido: true },
   { id: 'primer_apellido', etiqueta: 'Primer apellido' },
@@ -44,6 +46,7 @@ export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiquet
   { id: 'celular', etiqueta: 'Celular' },
   { id: 'correo', etiqueta: 'Correo electrónico', tipo: 'correo' },
   { id: 'fecha_vencimiento', etiqueta: 'Vencimiento de licencia', tipo: 'fecha' },
+  { id: 'clave_sel', etiqueta: 'Clave SEL', tipo: 'clave' },
   { id: 'notas', etiqueta: 'Notas', tipo: 'largo' },
 ]
 
@@ -66,6 +69,7 @@ export function clienteVacio(): ClienteNuevo {
     celular: null,
     correo: null,
     fecha_vencimiento: null,
+    clave_sel: null,
     notas: null,
     extra: {},
   }

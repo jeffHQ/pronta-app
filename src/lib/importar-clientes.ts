@@ -27,6 +27,7 @@ export const COLUMNAS_IMPORTABLES = [
   { id: 'distrito', etiqueta: 'Distrito' },
   { id: 'provincia', etiqueta: 'Provincia' },
   { id: 'region', etiqueta: 'Región' },
+  { id: 'clave_sel', etiqueta: 'Clave SEL' },
   { id: 'notas', etiqueta: 'Notas / observaciones' },
 ] as const
 
@@ -53,6 +54,7 @@ const ALIAS: Record<ColumnaId, string[]> = {
   distrito: ['distrito'],
   provincia: ['provincia'],
   region: ['region', 'departamento'],
+  clave_sel: ['clave sel', 'clave', 'contrasena sel', 'password sel'],
   notas: ['notas', 'observaciones', 'observacion', 'monto', 'comentarios'],
 }
 
@@ -172,9 +174,26 @@ export function convertirFilas(filas: Valor[][], filaEncabezado: number, mapa: M
     // Documento
     let doc = texto(col(fila, 'numero_documento')).replace(/\s|\.|-/g, '')
     const tipo = normalizar(col(fila, 'tipo_documento'))
-    c.tipo_documento = tipo.includes('ce') || tipo.includes('extranjer') ? 'CE' : 'DNI'
+    c.tipo_documento = tipo.includes('ruc')
+      ? 'RUC'
+      : tipo.includes('ce') || tipo.includes('extranjer')
+        ? 'CE'
+        : /^(10|15|17|20)\d{9}$/.test(doc)
+          ? 'RUC' // 11 dígitos: RUC de persona natural (10) o empresa (20)
+          : 'DNI'
     if (c.tipo_documento === 'DNI' && /^\d{5,7}$/.test(doc)) doc = doc.padStart(8, '0') // ceros perdidos
     c.numero_documento = doc
+    if (c.tipo_documento === 'RUC') {
+      c.ruc = doc
+      // Para una empresa el "nombre" es la razón social, no se separa en apellidos.
+      if (doc.startsWith('20')) {
+        const razon = texto(col(fila, 'nombre_completo')).toUpperCase() || c.nombres
+        Object.assign(c, { razon_social: razon, nombres: razon, primer_apellido: '', segundo_apellido: '' })
+      }
+    }
+
+    const clave = texto(col(fila, 'clave_sel'))
+    if (clave) c.clave_sel = clave
 
     // Teléfonos
     const tels = [texto(col(fila, 'telefono')), texto(col(fila, 'celular')), texto(col(fila, 'telefono_fijo'))]

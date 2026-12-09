@@ -11,7 +11,7 @@ export async function buscarClientes(texto: string, limite = 50): Promise<Client
   const t = texto.trim().replace(/[%,()]/g, ' ')
   if (t) {
     const p = `%${t}%`
-    q = q.or(`numero_documento.ilike.${p},primer_apellido.ilike.${p},segundo_apellido.ilike.${p},nombres.ilike.${p}`)
+    q = q.or(`numero_documento.ilike.${p},ruc.ilike.${p},razon_social.ilike.${p},primer_apellido.ilike.${p},segundo_apellido.ilike.${p},nombres.ilike.${p}`)
   }
   const { data, error } = await q
   if (error) throw error
