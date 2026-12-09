@@ -84,3 +84,5 @@ label.en-linea { flex-direction: row; align-items: center; gap: 8px; margin-top:
 table { border-collapse: collapse; font-size: .82rem; width: 100%; }
 th, td { padding: 6px 8px; border-bottom: 1px solid var(--borde); text-align: left; white-space: nowrap; }
 th { background: var(--fondo); position: sticky; top: 0; }
+.aviso { margin-top: 12px; color: var(--tenue); font-size: .9rem; }
+.aviso ul { max-height: 200px; overflow: auto; }

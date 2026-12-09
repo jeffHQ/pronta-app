@@ -28,7 +28,7 @@ create table if not exists public.clientes (
   id uuid primary key default gen_random_uuid(),
   tipo_documento text not null default 'DNI' check (tipo_documento in ('DNI', 'CE')),
   numero_documento text not null unique,
-  primer_apellido text not null,
+  primer_apellido text,
   segundo_apellido text,
   nombres text not null,
   fecha_nacimiento date,
@@ -42,11 +42,18 @@ create table if not exists public.clientes (
   telefono_fijo text,
   celular text,
   correo text,
+  fecha_vencimiento date, -- vencimiento de la licencia de arma
+  notas text,
   -- Datos adicionales que usen otros formatos (licencias, armas, etc.) sin cambiar el esquema.
   extra jsonb not null default '{}'::jsonb,
   creado_en timestamptz not null default now(),
   actualizado_en timestamptz not null default now()
 );
+
+-- Por si la tabla se creó con una versión anterior de este archivo:
+alter table public.clientes add column if not exists fecha_vencimiento date;
+alter table public.clientes add column if not exists notas text;
+alter table public.clientes alter column primer_apellido drop not null;
 
 create index if not exists clientes_busqueda_idx on public.clientes
   using gin (to_tsvector('simple',

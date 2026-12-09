@@ -1,128 +1,85 @@
-import { useState } from 'react'
-import * as XLSX from 'xlsx'
-import { CAMPOS_CLIENTE, clienteVacio, type ClienteNuevo } from '../lib/cliente'
+import { useMemo, useState } from 'react'
+import { CAMPOS_CLIENTE } from '../lib/cliente'
 import { importarClientes } from '../lib/clientes-api'
+import { leerXlsx, type HojaLeida } from '../lib/leer-xlsx'
+import {
+  COLUMNAS_IMPORTABLES,
+  adivinarMapa,
+  convertirFilas,
+  detectarEncabezado,
+  type Mapa,
+} from '../lib/importar-clientes'
 
-type Fila = Record<string, unknown>
-type CampoId = (typeof CAMPOS_CLIENTE)[number]['id']
-
-/** Encabezados habituales para reconocer cada columna automáticamente. */
-const ALIAS: Record<CampoId, string[]> = {
-  tipo_documento: ['tipo documento', 'tipo de documento', 'tipo doc'],
-  numero_documento: ['dni', 'n documento', 'numero documento', 'numero de documento', 'nro documento', 'documento', 'ce'],
-  primer_apellido: ['primer apellido', 'apellido paterno', 'ap paterno', 'paterno'],
-  segundo_apellido: ['segundo apellido', 'apellido materno', 'ap materno', 'materno'],
-  nombres: ['nombres', 'nombre'],
-  fecha_nacimiento: ['fecha de nacimiento', 'fecha nacimiento', 'f nacimiento', 'nacimiento'],
-  ruc: ['ruc', 'n de ruc', 'numero de ruc'],
-  razon_social: ['razon social', 'empresa', 'razon social de la empresa'],
-  direccion: ['direccion', 'domicilio'],
-  referencias: ['referencias', 'referencia'],
-  distrito: ['distrito'],
-  provincia: ['provincia'],
-  region: ['region', 'departamento'],
-  telefono_fijo: ['telefono fijo', 'telefono', 'fijo'],
-  celular: ['celular', 'movil', 'telefono celular'],
-  correo: ['correo', 'correo electronico', 'email', 'e mail'],
-}
-
-const normalizar = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-
-function adivinarMapa(encabezados: string[]): Record<CampoId, string> {
-  const mapa = {} as Record<CampoId, string>
-  const usados = new Set<string>()
-  for (const campo of CAMPOS_CLIENTE) {
-    const alias = ALIAS[campo.id]
-    const h = encabezados.find((e) => !usados.has(e) && alias.includes(normalizar(e)))
-    if (h) {
-      mapa[campo.id] = h
-      usados.add(h)
-    } else mapa[campo.id] = ''
-  }
-  return mapa
-}
-
-function aFecha(v: unknown): string | null {
-  if (v instanceof Date && !isNaN(v.getTime())) {
-    const d = new Date(v.getTime() - v.getTimezoneOffset() * 60000)
-    return d.toISOString().slice(0, 10)
-  }
-  const s = String(v ?? '').trim()
-  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s)
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
-  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
-  return m ? m[0] : null
-}
-
-function convertir(fila: Fila, mapa: Record<CampoId, string>): ClienteNuevo {
-  const c = clienteVacio() as unknown as Record<string, unknown>
-  for (const campo of CAMPOS_CLIENTE) {
-    const col = mapa[campo.id]
-    if (!col) continue
-    const v = fila[col]
-    if (campo.tipo === 'fecha') c[campo.id] = aFecha(v)
-    else c[campo.id] = v == null ? null : String(v).trim() || null
-  }
-  const tipo = normalizar(String(c.tipo_documento ?? 'dni'))
-  c.tipo_documento = tipo.includes('ce') || tipo.includes('extranjer') ? 'CE' : 'DNI'
-  // Los DNI pierden ceros a la izquierda si la celda era numérica.
-  if (c.tipo_documento === 'DNI' && /^\d{1,7}$/.test(String(c.numero_documento ?? ''))) {
-    c.numero_documento = String(c.numero_documento).padStart(8, '0')
-  }
-  return c as unknown as ClienteNuevo
+async function leerArchivo(f: File): Promise<HojaLeida[]> {
+  const datos = await f.arrayBuffer()
+  if (/\.xlsx$/i.test(f.name)) return leerXlsx(datos)
+  // .xls / .csv: lector general (más lento, solo para formatos antiguos).
+  const XLSX = await import('xlsx')
+  const wb = XLSX.read(datos, { raw: true })
+  return wb.SheetNames.map((nombre) => ({
+    nombre,
+    filas: XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, defval: '', raw: true }),
+  }))
 }
 
 export default function Importar() {
-  const [libro, setLibro] = useState<XLSX.WorkBook | null>(null)
-  const [hoja, setHoja] = useState('')
-  const [filas, setFilas] = useState<Fila[]>([])
-  const [encabezados, setEncabezados] = useState<string[]>([])
-  const [mapa, setMapa] = useState<Record<CampoId, string> | null>(null)
+  const [hojas, setHojas] = useState<HojaLeida[]>([])
+  const [hoja, setHoja] = useState(0)
+  const [filaEnc, setFilaEnc] = useState(0)
+  const [mapa, setMapa] = useState<Mapa | null>(null)
   const [estado, setEstado] = useState('')
   const [error, setError] = useState('')
-  const [importando, setImportando] = useState(false)
+  const [ocupado, setOcupado] = useState('')
 
-  function elegirHoja(wb: XLSX.WorkBook, nombre: string) {
-    setHoja(nombre)
-    const datos = XLSX.utils.sheet_to_json<Fila>(wb.Sheets[nombre], { defval: '', raw: true })
-    const enc = Object.keys(datos[0] ?? {})
-    setFilas(datos)
-    setEncabezados(enc)
-    setMapa(adivinarMapa(enc))
+  function elegirHoja(lista: HojaLeida[], i: number) {
+    setHoja(i)
+    const filas = lista[i]?.filas ?? []
+    const enc = detectarEncabezado(filas)
+    setFilaEnc(enc)
+    setMapa(adivinarMapa(filas[enc] ?? []))
     setEstado('')
   }
 
-  async function leerArchivo(f: File) {
+  async function abrir(f: File) {
     setError('')
+    setEstado('')
+    setOcupado('Leyendo archivo…')
     try {
-      const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true })
-      setLibro(wb)
-      elegirHoja(wb, wb.SheetNames[0])
+      const lista = await leerArchivo(f)
+      setHojas(lista)
+      // Elige la primera hoja que tenga datos con encabezados reconocibles.
+      const i = Math.max(
+        0,
+        lista.findIndex((h) => h.filas.length > 1 && Object.values(adivinarMapa(h.filas[detectarEncabezado(h.filas)] ?? [])).filter((x) => x >= 0).length >= 2),
+      )
+      elegirHoja(lista, i)
     } catch (e) {
       setError('No se pudo leer el archivo: ' + (e as Error).message)
+    } finally {
+      setOcupado('')
     }
   }
 
-  const clientes = mapa ? filas.map((f) => convertir(f, mapa)) : []
-  const validos = clientes.filter((c) => c.numero_documento && c.primer_apellido && c.nombres)
-  const faltan = CAMPOS_CLIENTE.filter((c) => c.requerido && c.id !== 'tipo_documento' && mapa && !mapa[c.id])
+  const filas = hojas[hoja]?.filas ?? []
+  const encabezados = filas[filaEnc] ?? []
+  const resultado = useMemo(() => (mapa ? convertirFilas(filas, filaEnc, mapa) : null), [filas, filaEnc, mapa])
+  const faltaDoc = mapa && mapa.numero_documento < 0
+  const faltaNombre = mapa && mapa.nombre_completo < 0 && mapa.nombres < 0
+  const columnasVista = CAMPOS_CLIENTE.filter((c) =>
+    resultado?.clientes.some((x) => x[c.id] !== null && x[c.id] !== ''),
+  )
 
   async function importar() {
-    setImportando(true)
+    if (!resultado) return
+    setOcupado('Importando…')
     setError('')
     try {
-      const n = await importarClientes(validos)
-      setEstado(`Se importaron o actualizaron ${n} clientes.`)
+      const n = await importarClientes(resultado.clientes)
+      setEstado(`Listo: se importaron o actualizaron ${n} clientes.`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
-      setImportando(false)
+      setOcupado('')
     }
   }
 
@@ -131,55 +88,66 @@ export default function Importar() {
       <h2>Importar clientes desde Excel</h2>
       <p className="tenue">
         Sube el Excel con los datos de clientes. Las columnas se reconocen por su encabezado y puedes corregirlas antes de
-        importar. Si un N° de documento ya existe, se actualizan sus datos.
+        importar. Si un N° de documento ya existe, se actualizan sus datos. Las contraseñas (p. ej. «CLAVE SEL») no se
+        importan.
       </p>
-      <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && leerArchivo(e.target.files[0])} />
+      <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && abrir(e.target.files[0])} />
+      {ocupado && <p className="tenue">{ocupado}</p>}
+      {error && <p className="error">{error}</p>}
 
-      {libro && libro.SheetNames.length > 1 && (
+      {hojas.length > 1 && (
         <label className="en-linea">
           Hoja:
-          <select value={hoja} onChange={(e) => elegirHoja(libro, e.target.value)}>
-            {libro.SheetNames.map((n) => (
-              <option key={n}>{n}</option>
+          <select value={hoja} onChange={(e) => elegirHoja(hojas, Number(e.target.value))}>
+            {hojas.map((h, i) => (
+              <option key={h.nombre} value={i}>
+                {h.nombre}
+              </option>
             ))}
           </select>
         </label>
       )}
 
-      {mapa && (
+      {mapa && resultado && (
         <>
-          <h3>Columnas</h3>
+          <h3>Columnas (encabezados en la fila {filaEnc + 1})</h3>
           <div className="rejilla">
-            {CAMPOS_CLIENTE.map((campo) => (
-              <label key={campo.id}>
-                {campo.etiqueta}
-                {campo.requerido && campo.id !== 'tipo_documento' && ' *'}
-                <select value={mapa[campo.id]} onChange={(e) => setMapa({ ...mapa, [campo.id]: e.target.value })}>
-                  <option value="">(no importar)</option>
-                  {encabezados.map((h) => (
-                    <option key={h}>{h}</option>
-                  ))}
+            {COLUMNAS_IMPORTABLES.map((c) => (
+              <label key={c.id}>
+                {c.etiqueta}
+                <select value={mapa[c.id]} onChange={(e) => setMapa({ ...mapa, [c.id]: Number(e.target.value) })}>
+                  <option value={-1}>(no importar)</option>
+                  {encabezados.map((h, i) =>
+                    String(h).trim() ? (
+                      <option key={i} value={i}>
+                        {String(h)}
+                      </option>
+                    ) : null,
+                  )}
                 </select>
               </label>
             ))}
           </div>
 
-          <h3>
-            Vista previa ({validos.length} de {clientes.length} filas válidas)
-          </h3>
+          <h3>Vista previa: {resultado.clientes.length} clientes</h3>
+          <p className="tenue">
+            Los nombres completos se separan como «nombres + primer apellido + segundo apellido»; revisa los casos raros
+            después en Clientes.
+            {resultado.duplicados > 0 && ` Se combinaron ${resultado.duplicados} filas con DNI repetido.`}
+          </p>
           <div className="tabla-scroll">
             <table>
               <thead>
                 <tr>
-                  {CAMPOS_CLIENTE.filter((c) => mapa[c.id]).map((c) => (
+                  {columnasVista.map((c) => (
                     <th key={c.id}>{c.etiqueta}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {clientes.slice(0, 20).map((c, i) => (
+                {resultado.clientes.slice(0, 50).map((c, i) => (
                   <tr key={i}>
-                    {CAMPOS_CLIENTE.filter((k) => mapa[k.id]).map((k) => (
+                    {columnasVista.map((k) => (
                       <td key={k.id}>{String(c[k.id] ?? '')}</td>
                     ))}
                   </tr>
@@ -188,12 +156,28 @@ export default function Importar() {
             </table>
           </div>
 
-          {faltan.length > 0 && <p className="error">Falta asignar: {faltan.map((c) => c.etiqueta).join(', ')}</p>}
-          {error && <p className="error">{error}</p>}
+          {resultado.sinDocumento.length > 0 && (
+            <details className="aviso">
+              <summary>{resultado.sinDocumento.length} filas sin DNI no se importarán (ver lista)</summary>
+              <ul>
+                {resultado.sinDocumento.map((s) => (
+                  <li key={s.fila}>
+                    Fila {s.fila}: {s.nombre}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {faltaDoc && <p className="error">Asigna la columna del N° de documento.</p>}
+          {faltaNombre && <p className="error">Asigna la columna del nombre.</p>}
           {estado && <p className="ok">{estado}</p>}
           <div className="botones">
-            <button className="primario" onClick={importar} disabled={importando || faltan.length > 0 || !validos.length}>
-              {importando ? 'Importando…' : `Importar ${validos.length} clientes`}
+            <button
+              className="primario"
+              onClick={importar}
+              disabled={!!ocupado || !!faltaDoc || !!faltaNombre || !resultado.clientes.length}
+            >
+              {`Importar ${resultado.clientes.length} clientes`}
             </button>
           </div>
         </>

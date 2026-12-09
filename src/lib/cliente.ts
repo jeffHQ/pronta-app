@@ -2,7 +2,7 @@ export interface Cliente {
   id: string
   tipo_documento: 'DNI' | 'CE'
   numero_documento: string
-  primer_apellido: string
+  primer_apellido: string | null
   segundo_apellido: string | null
   nombres: string
   fecha_nacimiento: string | null // AAAA-MM-DD
@@ -16,6 +16,8 @@ export interface Cliente {
   telefono_fijo: string | null
   celular: string | null
   correo: string | null
+  fecha_vencimiento: string | null // vencimiento de la licencia
+  notas: string | null
   extra: Record<string, unknown>
   creado_en?: string
   actualizado_en?: string
@@ -24,10 +26,10 @@ export interface Cliente {
 export type ClienteNuevo = Omit<Cliente, 'id' | 'creado_en' | 'actualizado_en'>
 
 /** Campos editables del cliente, en el orden en que se muestran en el formulario. */
-export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiqueta: string; tipo?: 'fecha' | 'correo'; requerido?: boolean }[] = [
+export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiqueta: string; tipo?: 'fecha' | 'correo' | 'largo'; requerido?: boolean }[] = [
   { id: 'tipo_documento', etiqueta: 'Tipo de documento', requerido: true },
   { id: 'numero_documento', etiqueta: 'N° de documento', requerido: true },
-  { id: 'primer_apellido', etiqueta: 'Primer apellido', requerido: true },
+  { id: 'primer_apellido', etiqueta: 'Primer apellido' },
   { id: 'segundo_apellido', etiqueta: 'Segundo apellido' },
   { id: 'nombres', etiqueta: 'Nombres', requerido: true },
   { id: 'fecha_nacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'fecha' },
@@ -41,6 +43,8 @@ export const CAMPOS_CLIENTE: { id: Exclude<keyof ClienteNuevo, 'extra'>; etiquet
   { id: 'telefono_fijo', etiqueta: 'Teléfono fijo' },
   { id: 'celular', etiqueta: 'Celular' },
   { id: 'correo', etiqueta: 'Correo electrónico', tipo: 'correo' },
+  { id: 'fecha_vencimiento', etiqueta: 'Vencimiento de licencia', tipo: 'fecha' },
+  { id: 'notas', etiqueta: 'Notas', tipo: 'largo' },
 ]
 
 export function clienteVacio(): ClienteNuevo {
@@ -61,6 +65,8 @@ export function clienteVacio(): ClienteNuevo {
     telefono_fijo: null,
     celular: null,
     correo: null,
+    fecha_vencimiento: null,
+    notas: null,
     extra: {},
   }
 }

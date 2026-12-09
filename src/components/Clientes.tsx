@@ -44,7 +44,7 @@ export default function Clientes({ onGenerar }: { onGenerar: (c: Cliente) => voi
         <h2>{editando.id ? 'Editar cliente' : 'Nuevo cliente'}</h2>
         <div className="rejilla">
           {CAMPOS_CLIENTE.map((campo) => (
-            <label key={campo.id}>
+            <label key={campo.id} className={campo.tipo === 'largo' ? 'ancho' : ''}>
               {campo.etiqueta}
               {campo.requerido && ' *'}
               {campo.id === 'tipo_documento' ? (
@@ -52,6 +52,8 @@ export default function Clientes({ onGenerar }: { onGenerar: (c: Cliente) => voi
                   <option value="DNI">DNI</option>
                   <option value="CE">Carné de extranjería</option>
                 </select>
+              ) : campo.tipo === 'largo' ? (
+                <textarea rows={2} value={(d[campo.id] as string | null) ?? ''} onChange={(e) => cambiar(campo.id, e.target.value)} />
               ) : (
                 <input
                   type={campo.tipo === 'fecha' ? 'date' : campo.tipo === 'correo' ? 'email' : 'text'}

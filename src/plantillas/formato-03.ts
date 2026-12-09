@@ -10,7 +10,7 @@ export const formato03: Plantilla = {
   descripcion: 'Licencias y emisión de tarjeta de propiedad de armas de fuego',
   archivo: 'plantillas/formato-03.xlsx',
   hojaPrincipal: 'FORMATO N°03',
-  nombreArchivo: (c) => `FORMATO 03 - ${c.primer_apellido} ${c.nombres} - ${c.numero_documento}.xlsx`,
+  nombreArchivo: (c) => `FORMATO 03 - ${[c.primer_apellido, c.nombres].filter(Boolean).join(' ')} - ${c.numero_documento}.xlsx`,
   secciones: [
     {
       titulo: 'I. Datos de la solicitud',
