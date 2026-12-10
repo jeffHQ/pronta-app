@@ -6,3 +6,4 @@ dist
 salida-pruebas
 *.tsbuildinfo
 supabase/carga_inicial.sql
+datos-pendientes/
