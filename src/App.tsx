@@ -14,6 +14,8 @@ export default function App() {
   const [cargando, setCargando] = useState(true)
   const [vista, setVista] = useState<Vista>('generar')
   const [clienteElegido, setClienteElegido] = useState<Cliente | null>(null)
+  const [esAdmin, setEsAdmin] = useState<boolean | null>(null)
+  const [aviso, setAviso] = useState('')
 
   useEffect(() => {
     if (!supabase) return setCargando(false)
@@ -25,21 +27,41 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
 
+  // Solo las cuentas de la tabla administradores pueden usar la app; las demás se expulsan.
+  const usuarioId = sesion?.user.id
+  useEffect(() => {
+    if (!supabase || !usuarioId) return setEsAdmin(null)
+    let vigente = true
+    supabase.rpc('es_admin').then(({ data, error }) => {
+      if (!vigente) return
+      if (error || data !== true) {
+        setAviso(error ? 'No se pudo verificar el acceso: ' + error.message : 'La cuenta ' + (sesion?.user.email ?? '') + ' no está autorizada.')
+        supabase!.auth.signOut()
+      } else {
+        setAviso('')
+        setEsAdmin(true)
+      }
+    })
+    return () => {
+      vigente = false
+    }
+  }, [usuarioId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!supabaseConfigurado) {
     return (
       <main className="centro">
         <div className="tarjeta">
           <h1>Falta configurar Supabase</h1>
           <p>
-            Crea un archivo <code>.env.local</code> a partir de <code>.env.example</code> con la URL y la anon key de tu
-            proyecto, o configura los secretos del repositorio para el despliegue. Los pasos están en el README.
+            Completa el archivo <code>.env</code> con la URL y la anon key de tu proyecto o configura los secretos del repositorio para el despliegue. Los pasos están en el README.
           </p>
         </div>
       </main>
     )
   }
   if (cargando) return <main className="centro">Cargando…</main>
-  if (!sesion) return <Login />
+  if (!sesion) return <Login aviso={aviso} />
+  if (!esAdmin) return <main className="centro">Verificando acceso…</main>
 
   const generarPara = (c: Cliente) => {
     setClienteElegido(c)

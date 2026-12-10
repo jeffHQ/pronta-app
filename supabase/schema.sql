@@ -1,13 +1,32 @@
 -- Esquema de la base de datos de PRONTA.
--- Ejecútalo una vez en Supabase > SQL Editor.
+-- Ejecútalo en Supabase > SQL Editor. Se puede volver a ejecutar sin perder datos.
 
--- 1. Administradores: solo los usuarios listados aquí pueden ver y editar clientes.
+-- 1. Administradores: solo estas cuentas (ingreso con Google) pueden ver y editar clientes.
+--    Cualquier otra cuenta de Google puede iniciar sesión, pero no verá ningún dato y la app la expulsa.
+
+-- (Versión anterior de este archivo usaba user_id; se reemplaza por correo.)
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'administradores' and column_name = 'user_id') then
+    drop table public.administradores cascade;
+  end if;
+end $$;
+
 create table if not exists public.administradores (
-  user_id uuid primary key references auth.users (id) on delete cascade,
+  correo text primary key check (correo = lower(correo)),
   creado_en timestamptz not null default now()
 );
 
-alter table public.administradores enable row level security;
+alter table public.administradores enable row level security; -- sin políticas: nadie la lee desde la app
+
+insert into public.administradores (correo) values
+  ('pronta.peru@gmail.com'),
+  ('jeffry.hilario@utec.edu.pe')
+on conflict do nothing;
+
+-- Para agregar o quitar administradores:
+--   insert into public.administradores (correo) values ('nuevo@gmail.com');
+--   delete from public.administradores where correo = 'nuevo@gmail.com';
 
 create or replace function public.es_admin()
 returns boolean
@@ -16,12 +35,14 @@ stable
 security definer
 set search_path = public
 as $$
-  select exists (select 1 from public.administradores where user_id = auth.uid());
+  select exists (
+    select 1 from public.administradores
+    where correo = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
 $$;
 
-drop policy if exists "admin ve su registro" on public.administradores;
-create policy "admin ve su registro" on public.administradores
-  for select to authenticated using (user_id = auth.uid());
+revoke all on function public.es_admin() from public, anon;
+grant execute on function public.es_admin() to authenticated;
 
 -- 2. Clientes: datos que se repiten en los formatos de SUCAMEC.
 create table if not exists public.clientes (
@@ -86,6 +107,3 @@ create policy "admins gestionan clientes" on public.clientes
   using (public.es_admin())
   with check (public.es_admin());
 
--- 3. Después de crear tu usuario en Authentication > Users, hazlo administrador:
--- insert into public.administradores (user_id)
---   select id from auth.users where email = 'tu-correo@ejemplo.com';

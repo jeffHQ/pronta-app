@@ -6,7 +6,7 @@ y descargue al instante los formatos de SUCAMEC ya rellenados, conservando intac
 
 ## Qué hace
 
-- **Login** del administrador con Supabase Auth.
+- **Ingreso con Google**, solo para los correos de la tabla `administradores`.
 - **Clientes**: buscar, crear, editar y eliminar.
 - **Importar Excel**: sube un Excel de clientes; las columnas se reconocen por su encabezado, se revisa una vista previa
   y se insertan o actualizan (clave: N° de documento).
@@ -15,30 +15,44 @@ y descargue al instante los formatos de SUCAMEC ya rellenados, conservando intac
 
 ## Puesta en marcha
 
-1. **Supabase**
-   1. Crea un proyecto en [supabase.com](https://supabase.com).
-   2. En *SQL Editor*, ejecuta [`supabase/schema.sql`](supabase/schema.sql).
-   3. En *Authentication → Sign In / Providers*, desactiva **Allow new users to sign up**.
-   4. En *Authentication → Users*, crea tu usuario administrador (correo y contraseña).
-   5. Vuelve al *SQL Editor* y hazlo administrador:
-      ```sql
-      insert into public.administradores (user_id)
-        select id from auth.users where email = 'tu-correo@ejemplo.com';
-      ```
-2. **Local**
-   ```bash
-   cp .env.example .env.local   # completa URL y anon key (Project Settings → API)
-   npm install
-   npm run dev
-   ```
-3. **GitHub Pages**
-   1. En el repositorio: *Settings → Secrets and variables → Actions*, crea los secretos
-      `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
-   2. *Settings → Pages → Source*: **GitHub Actions**.
-   3. Cada push a `main` despliega en `https://<usuario>.github.io/pronta-app/`.
+### 1. Supabase
 
-La anon key es pública por diseño; la seguridad la dan las políticas RLS: solo los usuarios de la tabla
-`administradores` pueden leer o modificar clientes.
+1. Crea un proyecto en [supabase.com](https://supabase.com).
+2. En *SQL Editor*, ejecuta [`supabase/schema.sql`](supabase/schema.sql). Ya trae como administradores a
+   `pronta.peru@gmail.com` y `jeffry.hilario@utec.edu.pe` (para cambiarlos, edita la tabla `administradores`).
+3. Copia la *Project URL* y la clave *anon / publishable* (Project Settings → API) en el archivo `.env`.
+
+### 2. Ingreso con Google
+
+1. En [Google Cloud Console](https://console.cloud.google.com/) crea (o elige) un proyecto y configura la
+   *Pantalla de consentimiento de OAuth* (tipo Externo, nombre «PRONTA»).
+2. *APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth*, tipo **Aplicación web**:
+   - *Orígenes de JavaScript autorizados*: `https://jeffhq.github.io` y `http://localhost:5173`
+   - *URI de redireccionamiento autorizados*: `https://<tu-proyecto>.supabase.co/auth/v1/callback`
+     (Supabase la muestra en Authentication → Sign In / Providers → Google).
+3. En Supabase, *Authentication → Sign In / Providers → Google*: actívalo y pega el *Client ID* y el *Client Secret*.
+4. En Supabase, *Authentication → URL Configuration*:
+   - *Site URL*: `https://jeffhq.github.io/pronta-app/`
+   - *Redirect URLs*: `https://jeffhq.github.io/pronta-app/` y `http://localhost:5173/pronta-app/`
+
+Cualquier cuenta de Google puede pasar por la pantalla de Google, pero solo los correos de la tabla `administradores`
+ven datos: la app cierra la sesión del resto y las políticas RLS de la base de datos les niegan todo.
+
+### 3. Local
+
+```bash
+npm install
+npm run dev      # abre http://localhost:5173/pronta-app/
+```
+
+### 4. GitHub Pages
+
+1. En el repositorio: *Settings → Secrets and variables → Actions*, crea los secretos
+   `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (los mismos valores del `.env`).
+2. *Settings → Pages → Source*: **GitHub Actions**.
+3. Cada push a `main` despliega en `https://jeffhq.github.io/pronta-app/`.
+
+La anon key es pública por diseño. Nunca uses la clave `service_role` en la app ni la subas al repositorio.
 
 ## Agregar un formato nuevo
 

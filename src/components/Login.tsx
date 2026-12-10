@@ -1,39 +1,35 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 
-export default function Login() {
-  const [correo, setCorreo] = useState('')
-  const [clave, setClave] = useState('')
+export default function Login({ aviso }: { aviso?: string }) {
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
-  async function entrar(e: FormEvent) {
-    e.preventDefault()
+  async function entrarConGoogle() {
     setEnviando(true)
     setError('')
-    const { error } = await supabase!.auth.signInWithPassword({ email: correo, password: clave })
-    if (error) setError(error.message === 'Invalid login credentials' ? 'Correo o contraseña incorrectos' : error.message)
-    setEnviando(false)
+    const { error } = await supabase!.auth.signInWithOAuth({
+      provider: 'google',
+      // Vuelve a esta misma app (GitHub Pages o localhost) después de elegir la cuenta.
+      options: { redirectTo: window.location.origin + import.meta.env.BASE_URL, queryParams: { prompt: 'select_account' } },
+    })
+    if (error) {
+      setError(error.message)
+      setEnviando(false)
+    }
   }
 
   return (
     <main className="centro">
-      <form className="tarjeta login" onSubmit={entrar}>
+      <div className="tarjeta login">
         <h1>PRONTA</h1>
-        <p className="tenue">Acceso del administrador</p>
-        <label>
-          Correo
-          <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} required autoFocus />
-        </label>
-        <label>
-          Contraseña
-          <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} required />
-        </label>
+        <p className="tenue">Acceso solo para administradores</p>
+        {aviso && <p className="error">{aviso}</p>}
         {error && <p className="error">{error}</p>}
-        <button className="primario" disabled={enviando}>
-          {enviando ? 'Entrando…' : 'Entrar'}
+        <button className="primario" onClick={entrarConGoogle} disabled={enviando}>
+          {enviando ? 'Redirigiendo a Google…' : 'Entrar con Google'}
         </button>
-      </form>
+      </div>
     </main>
   )
 }
