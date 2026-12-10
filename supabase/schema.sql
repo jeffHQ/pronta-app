@@ -107,3 +107,7 @@ create policy "admins gestionan clientes" on public.clientes
   using (public.es_admin())
   with check (public.es_admin());
 
+
+-- Permisos de tabla (las filas las sigue filtrando la política RLS de arriba).
+revoke all on public.clientes from anon;
+grant select, insert, update, delete on public.clientes to authenticated;
